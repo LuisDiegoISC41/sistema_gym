@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'package:excel/excel.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter_excel/excel.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -13,8 +13,6 @@ class ReporteExporter {
     return '$y-$m-$day';
   }
 
-  /// Guarda bytes en la ruta elegida con el diálogo de Windows.
-  /// Devuelve la ruta final si se guardó, o null si el usuario canceló.
   static Future<String?> _guardarConDialogo({
     required String nombreSugerido,
     required String descripcionFiltro,
@@ -44,7 +42,6 @@ class ReporteExporter {
     return rutaFinal;
   }
 
-  /// Exporta los movimientos filtrados a un archivo .xlsx
   static Future<String?> exportarExcel({
     required List<Map<String, dynamic>> movimientos,
     required DateTime fechaInicio,
@@ -54,11 +51,13 @@ class ReporteExporter {
     required double totalGeneral,
   }) async {
     final excel = Excel.createExcel();
-    const nombreHoja = 'Corte_Gimnasio';
-    excel.rename('Sheet1', nombreHoja);
+    const String nombreHoja = 'Corte_Gimnasio';
     final Sheet hoja = excel[nombreHoja];
 
-    // Encabezados
+    if (excel.sheets.containsKey('Sheet1')) {
+      excel.delete('Sheet1');
+    }
+
     final encabezados = [
       'Fecha',
       'Tipo',
@@ -66,66 +65,73 @@ class ReporteExporter {
       'Metodo_Pago',
       'Monto',
     ];
+
     for (var col = 0; col < encabezados.length; col++) {
       hoja
           .cell(CellIndex.indexByColumnRow(columnIndex: col, rowIndex: 0))
-          .value = encabezados[col];
+          .value = TextCellValue(encabezados[col]);
     }
 
-    // Filas de datos
     for (var i = 0; i < movimientos.length; i++) {
       final fila = i + 1;
       final m = movimientos[i];
+
       hoja
           .cell(CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: fila))
-          .value = _fmtFecha(m['fecha'] as DateTime);
+          .value = TextCellValue(_fmtFecha(m['fecha'] as DateTime));
+
       hoja
           .cell(CellIndex.indexByColumnRow(columnIndex: 1, rowIndex: fila))
-          .value = m['tipo'].toString();
+          .value = TextCellValue(m['tipo'].toString());
+
       hoja
           .cell(CellIndex.indexByColumnRow(columnIndex: 2, rowIndex: fila))
-          .value = m['referencia'].toString();
+          .value = TextCellValue(m['referencia'].toString());
+
       hoja
           .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: fila))
-          .value = m['metodo'].toString();
+          .value = TextCellValue(m['metodo'].toString());
+
       hoja
           .cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: fila))
-          .value = (m['monto'] as double);
+          .value = DoubleCellValue((m['monto'] as num).toDouble());
     }
 
-    // Resumen al final
     final filaResumen = movimientos.length + 2;
+
     hoja
         .cell(CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: filaResumen))
-        .value = 'Total Pagos';
+        .value = TextCellValue('Total Pagos');
     hoja
         .cell(CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: filaResumen))
-        .value = totalPagos;
+        .value = DoubleCellValue(totalPagos);
 
     hoja
         .cell(
           CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: filaResumen + 1),
         )
-        .value = 'Total Ventas';
+        .value = TextCellValue('Total Ventas');
     hoja
         .cell(
           CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: filaResumen + 1),
         )
-        .value = totalVentas;
+        .value = DoubleCellValue(totalVentas);
 
     hoja
         .cell(
           CellIndex.indexByColumnRow(columnIndex: 3, rowIndex: filaResumen + 2),
         )
-        .value = 'Total General';
+        .value = TextCellValue('Total General');
     hoja
         .cell(
           CellIndex.indexByColumnRow(columnIndex: 4, rowIndex: filaResumen + 2),
         )
-        .value = totalGeneral;
+        .value = DoubleCellValue(totalGeneral);
 
     final List<int>? codificado = excel.encode();
-    if (codificado == null) return null;
+    if (codificado == null || codificado.isEmpty) {
+      throw Exception('No se pudieron codificar los bytes del archivo Excel.');
+    }
 
     final nombreArchivo =
         'corte_gimnasio_${_fmtFecha(fechaInicio)}_a_${_fmtFecha(fechaFin)}.xlsx';
@@ -138,7 +144,6 @@ class ReporteExporter {
     );
   }
 
-  /// Exporta los movimientos filtrados a un archivo .pdf
   static Future<String?> exportarPdf({
     required List<Map<String, dynamic>> movimientos,
     required DateTime fechaInicio,
@@ -172,7 +177,7 @@ class ReporteExporter {
                 m['tipo'].toString(),
                 m['referencia'].toString(),
                 m['metodo'].toString(),
-                '\$${(m['monto'] as double).toStringAsFixed(2)}',
+                '\$${(m['monto'] as num).toDouble().toStringAsFixed(2)}',
               ];
             }).toList(),
             cellAlignment: pw.Alignment.centerLeft,
@@ -187,7 +192,9 @@ class ReporteExporter {
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.end,
               children: [
-                pw.Text('Membresías (Pagos): \$${totalPagos.toStringAsFixed(2)}'),
+                pw.Text(
+                  'Membresías (Pagos): \$${totalPagos.toStringAsFixed(2)}',
+                ),
                 pw.Text('Tienda (Ventas): \$${totalVentas.toStringAsFixed(2)}'),
                 pw.SizedBox(height: 4),
                 pw.Text(

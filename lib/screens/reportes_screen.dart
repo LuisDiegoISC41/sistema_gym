@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/reporte_exporter.dart';
 
 class ReportesScreen extends StatefulWidget {
   const ReportesScreen({super.key});
@@ -12,6 +13,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
   DateTime _fechaFin = DateTime(2026, 12, 31);
   String _tipoFiltro = 'Todos';
   String _metodoFiltro = 'Todos';
+  bool _exportando = false;
 
   // Registros consolidados de ejemplo (Pagos y Ventas)
   final List<Map<String, dynamic>> _movimientos = [
@@ -68,8 +70,7 @@ class _ReportesScreenState extends State<ReportesScreen> {
     return _movimientos.where((m) {
       final f = _soloDia(m['fecha'] as DateTime);
       final enRango = !f.isBefore(inicio) && !f.isAfter(fin);
-      final cumpleTipo =
-          _tipoFiltro == 'Todos' || m['tipo'] == _tipoFiltro;
+      final cumpleTipo = _tipoFiltro == 'Todos' || m['tipo'] == _tipoFiltro;
       final cumpleMetodo =
           _metodoFiltro == 'Todos' || m['metodo'] == _metodoFiltro;
       return enRango && cumpleTipo && cumpleMetodo;
@@ -115,22 +116,83 @@ class _ReportesScreenState extends State<ReportesScreen> {
     });
   }
 
-  void _notificarExportacion(String formato) {
-    final cantidad = _filtrados.length;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Exportación a $formato preparada: $cantidad movimiento(s) del ${_fmtFecha(_fechaInicio)} al ${_fmtFecha(_fechaFin)}.',
+  Future<void> _exportarExcel() async {
+    if (_filtrados.isEmpty || _exportando) return;
+    setState(() => _exportando = true);
+
+    try {
+      final ruta = await ReporteExporter.exportarExcel(
+        movimientos: _filtrados,
+        fechaInicio: _fechaInicio,
+        fechaFin: _fechaFin,
+        totalPagos: _totalPagos,
+        totalVentas: _totalVentas,
+        totalGeneral: _totalGeneral,
+      );
+
+      if (!mounted || ruta == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.teal.shade700,
+          content: Text('Excel guardado en: $ruta'),
+          behavior: SnackBarBehavior.floating,
         ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.red.shade700,
+          content: Text('Error al exportar Excel: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _exportando = false);
+    }
+  }
+
+  Future<void> _exportarPdf() async {
+    if (_filtrados.isEmpty || _exportando) return;
+    setState(() => _exportando = true);
+
+    try {
+      final ruta = await ReporteExporter.exportarPdf(
+        movimientos: _filtrados,
+        fechaInicio: _fechaInicio,
+        fechaFin: _fechaFin,
+        totalPagos: _totalPagos,
+        totalVentas: _totalVentas,
+        totalGeneral: _totalGeneral,
+      );
+
+      if (!mounted || ruta == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.teal.shade700,
+          content: Text('PDF guardado en: $ruta'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: Colors.red.shade700,
+          content: Text('Error al exportar PDF: $e'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _exportando = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final filas = _filtrados;
     final colorScheme = Theme.of(context).colorScheme;
+    final deshabilitarExportar = filas.isEmpty || _exportando;
 
     return Padding(
       padding: const EdgeInsets.all(24),
@@ -160,13 +222,13 @@ class _ReportesScreenState extends State<ReportesScreen> {
               Row(
                 children: [
                   OutlinedButton.icon(
-                    onPressed: () => _notificarExportacion('Excel (.xlsx)'),
+                    onPressed: deshabilitarExportar ? null : _exportarExcel,
                     icon: const Icon(Icons.table_chart_outlined),
                     label: const Text('Exportar Excel'),
                   ),
                   const SizedBox(width: 12),
                   FilledButton.icon(
-                    onPressed: () => _notificarExportacion('PDF'),
+                    onPressed: deshabilitarExportar ? null : _exportarPdf,
                     icon: const Icon(Icons.picture_as_pdf_outlined),
                     label: const Text('Exportar PDF'),
                   ),
@@ -290,38 +352,47 @@ class _ReportesScreenState extends State<ReportesScreen> {
           Expanded(
             child: Card(
               elevation: 1,
-              child: SizedBox(
-                width: double.infinity,
-                child: SingleChildScrollView(
-                  child: DataTable(
-                    columns: const [
-                      DataColumn(label: Text('Fecha')),
-                      DataColumn(label: Text('Tipo')),
-                      DataColumn(label: Text('Referencia')),
-                      DataColumn(label: Text('Método de pago')),
-                      DataColumn(label: Text('Monto'), numeric: true),
-                    ],
-                    rows: filas.map((m) {
-                      return DataRow(
-                        cells: [
-                          DataCell(Text(_fmtFecha(m['fecha'] as DateTime))),
-                          DataCell(Text(m['tipo'] as String)),
-                          DataCell(Text(m['referencia'] as String)),
-                          DataCell(Text(m['metodo'] as String)),
-                          DataCell(
-                            Text(
-                              '\$${(m['monto'] as double).toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ),
-                        ],
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ),
+              child: filas.isEmpty
+                  ? Center(
+                      child: Text(
+                        'No hay movimientos con los filtros seleccionados.',
+                        style: TextStyle(color: Colors.grey.shade600),
+                      ),
+                    )
+                  : SizedBox(
+                      width: double.infinity,
+                      child: SingleChildScrollView(
+                        child: DataTable(
+                          columns: const [
+                            DataColumn(label: Text('Fecha')),
+                            DataColumn(label: Text('Tipo')),
+                            DataColumn(label: Text('Referencia')),
+                            DataColumn(label: Text('Método de pago')),
+                            DataColumn(label: Text('Monto'), numeric: true),
+                          ],
+                          rows: filas.map((m) {
+                            return DataRow(
+                              cells: [
+                                DataCell(
+                                  Text(_fmtFecha(m['fecha'] as DateTime)),
+                                ),
+                                DataCell(Text(m['tipo'] as String)),
+                                DataCell(Text(m['referencia'] as String)),
+                                DataCell(Text(m['metodo'] as String)),
+                                DataCell(
+                                  Text(
+                                    '\$${(m['monto'] as double).toStringAsFixed(2)}',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ),
             ),
           ),
         ],
