@@ -3,7 +3,7 @@ import 'screens/inicio_screen.dart';
 import 'screens/socios_planes_screen.dart';
 import 'screens/tienda_screen.dart';
 import 'screens/dashboard_screen.dart';
-/*import 'screens/reportes_screen.dart';*/
+import 'screens/reportes_screen.dart';
 
 void main() {
   runApp(const MyApp());
@@ -41,7 +41,7 @@ class _HomePageState extends State<HomePage> {
     SociosPlanesScreen(), 
     TiendaScreen(),
     DashboardScreen(),
-    /*ReportesScreen(),*/
+    ReportesScreen(),
   ];
 
   @override
