@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/qr_asistencia.dart';
 
 class InicioScreen extends StatefulWidget {
   const InicioScreen({super.key});
@@ -11,8 +12,12 @@ class _InicioScreenState extends State<InicioScreen> {
   final TextEditingController _busquedaController = TextEditingController();
   String _origenSeleccionado = 'Recepcion';
 
+  String _qrPayload = 'GYM|2026-12-21|INICIAL-DEMO';
+  String _qrFecha = '2026-12-21';
+  bool _cargandoQr = false;
+
   // Datos de ejemplo alineados a las tablas Miembros, Planes y Pagos
-  final List<Map<String, dynamic>> _sociosDemo = [
+  final List<Map<String,dynamic>> _sociosDemo = [
     {
       'idMiembro': '11111111-1111-1111-1111-111111111111',
       'pagoId': 'aaaa1111-1111-1111-1111-111111111111',
@@ -44,16 +49,15 @@ class _InicioScreenState extends State<InicioScreen> {
       'diasRestantes': -5,
     },
     {
-    
-      'idMiembro': '444444444-4444-4444-3343-333333333333',
-      'pagoId': 'cccc3333-3333-3333-3333-333333333333',
+      'idMiembro': '44444444-4444-4444-4444-444444444444',
+      'pagoId': 'dddd4444-4444-4444-4444-444444444444',
       'codigo': 'GYM-004',
       'nombre': 'Juan Soto Lopez',
       'plan': 'Mensualidad Estudiante',
       'fechaFin': '2026-12-10',
       'estado': 'Por Vencer',
       'diasRestantes': 1,
-    }
+    },
   ];
 
   // Historial reciente de la tabla Asistencias
@@ -80,12 +84,31 @@ class _InicioScreenState extends State<InicioScreen> {
   void initState() {
     super.initState();
     _socioEncontrado = _sociosDemo.first;
+    _rotarQrDia();
   }
 
   @override
   void dispose() {
     _busquedaController.dispose();
     super.dispose();
+  }
+
+  Future<void> _rotarQrDia() async {
+    setState(() => _cargandoQr = true);
+
+    // Sustituye este bloque por POST /api/asistencias/qr-dia en tu repositorio
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+    final ahora = DateTime.now();
+    final fecha =
+        '${ahora.year.toString().padLeft(4, '0')}-${ahora.month.toString().padLeft(2, '0')}-${ahora.day.toString().padLeft(2, '0')}';
+    final nonce = ahora.millisecondsSinceEpoch.toRadixString(36).toUpperCase();
+
+    if (!mounted) return;
+    setState(() {
+      _qrFecha = fecha;
+      _qrPayload = 'GYM|$fecha|$nonce';
+      _cargandoQr = false;
+    });
   }
 
   void _buscarSocio(String query) {
@@ -192,7 +215,7 @@ class _InicioScreenState extends State<InicioScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Busca por código de socio, escanea QR y registra asistencias.',
+                    'Muestra el QR del día, busca socios y registra asistencias.',
                     style: TextStyle(color: Colors.grey.shade700),
                   ),
                 ],
@@ -421,7 +444,7 @@ class _InicioScreenState extends State<InicioScreen> {
                 ),
                 const SizedBox(width: 20),
 
-                // COLUMNA DERECHA: Últimas asistencias + Alertas de 3 días
+                // COLUMNA DERECHA: Alertas + QR del Día + Últimas asistencias
                 Expanded(
                   flex: 6,
                   child: Column(
@@ -454,7 +477,16 @@ class _InicioScreenState extends State<InicioScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
+
+                      // QR dinámico del día para que escaneen los socios
+                      QrAsistencia(
+                        payloadQr: _qrPayload,
+                        fechaEtiqueta: _qrFecha,
+                        cargando: _cargandoQr,
+                        onRotarQr: _rotarQrDia,
+                      ),
+                      const SizedBox(height: 12),
 
                       // Tabla de entradas recientes
                       Expanded(
